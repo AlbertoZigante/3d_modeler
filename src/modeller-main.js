@@ -1438,7 +1438,7 @@ function renderAllInner() {
 
   renderInspectorOnly();
 
-  requestBom(visiblePanels); // async + debounced: BOM is computed by the API (see ui/cutlist.js)
+  requestBom(panels); // RAW graph; async + debounced: the API resolves it and computes the BOM (see ui/cutlist.js)
   renderNestingSummary(); // re-check staleness against the latest BOM rows, without re-nesting
   stageLabelEl.textContent = `${visiblePanels.length} node(s) · constraints active`;
 

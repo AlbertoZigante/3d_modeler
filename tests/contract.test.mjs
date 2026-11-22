@@ -12,7 +12,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { assert, assertEqual, section, report } from './helpers.mjs';
-import { toRawPayload, RAW_PANEL_FIELDS, toPayload } from '../src/api/payload.js';
+import { toRawPayload, RAW_PANEL_FIELDS } from '../src/api/payload.js';
 
 const spec = JSON.parse(readFileSync(new URL('../src/api/openapi.json', import.meta.url), 'utf8'));
 const schemas = spec.components.schemas;
@@ -59,9 +59,12 @@ section('nothing outside the contract leaves the browser', () => {
   assertEqual(toRawPayload([]).length, 0, 'empty design -> empty payload');
 });
 
-section('BOM payload (resolved) unchanged', () => {
-  const [p] = toPayload([{ id: 'a', name: 'A', width: 1, height: 2, thickness: 3, material: 'm' }]);
-  assertEqual(Object.keys(p).length, 16, 'toPayload still sends its 16 BOM fields');
+section('BOM / nesting take the RAW graph (contract 2)', () => {
+  const ref = (p) => spec.paths[p].post.requestBody.content['application/json'].schema.$ref;
+  assert(ref('/v1/bom').endsWith('/BomRequest') && ref('/v1/nesting').endsWith('/NestingRequest'), 'bom / nesting request schemas exist');
+  const panelsRef = (name) => JSON.stringify(schemas[name]);
+  assert(panelsRef('BomRequest').includes('RawPanelNode'), 'BomRequest panels are RawPanelNode');
+  assert(panelsRef('NestingRequest').includes('RawPanelNode'), 'NestingRequest panels are RawPanelNode');
 });
 
 section('contract shape', () => {

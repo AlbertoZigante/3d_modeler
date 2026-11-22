@@ -7,7 +7,7 @@
  * module instead of living as loose variables in modeller-main.js.
  *
  * BOM and nesting are computed by the BACKEND (repo: api — POST /v1/bom,
- * POST /v1/nesting). The modeller sends RESOLVED panels (the same
+ * POST /v1/nesting). The modeller sends the RAW panel graph (the server resolves it; contract 2) (the same
  * resolveConstraints output feeding the 3D/2D views); this file keeps the
  * latest result for the PDF exports and the nesting-staleness banner.
  * Debounce / cache / abort-stale / error state live in api/requester.js
@@ -23,7 +23,7 @@
  */
 import { exportCutListPdf, exportNestingPdf } from '../engine/pdfExport-bom.js';
 import { onRulesVersionChange, postBom, postNesting } from '../api/client.js';
-import { toPayload } from '../api/payload.js';
+import { toRawPayload } from '../api/payload.js';
 import { STALE_NOTE, describeApiError } from '../api/errors.js';
 import { createLatestRequester } from '../api/requester.js';
 import { escapeHtmlLocal, showToast } from './toast.js';
@@ -89,7 +89,8 @@ function onNestingStateChange(state) {
 
 // Called from renderAll(). Cheap and synchronous; the network call is debounced.
 export function requestBom(panels) {
-  bom.request(toPayload(panels));
+  // RAW graph: the server resolves it itself (sizes, hidden panels, codes) — nothing the browser computed is trusted.
+  bom.request(toRawPayload(panels));
 }
 
 const flushBom = () => bom.flush();

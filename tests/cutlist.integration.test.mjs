@@ -39,14 +39,17 @@ globalThis.__MODELLER_ENV__ = { VITE_API_URL: API_URL };
 
 const { requestBom, ensureFreshBom, getLastBomRows, getBomStatus, runNesting, getNestingStatus, getLastNestingResult } = await import('../src/ui/cutlist.js');
 const { postNesting } = await import('../src/api/client.js');
-const { toPayload } = await import('../src/api/payload.js');
+const { toRawPayload } = await import('../src/api/payload.js');
 import { readdirSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const check = (name, ok) => { ok ? pass++ : (fail++, console.error('  FAIL:', name)); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const golden = (d, f) => JSON.parse(readFileSync(new URL(`../fixtures/golden/${d}/${f}.json`, import.meta.url), 'utf8'));
-const visible = (d) => golden(d, 'resolved').filter((p) => !p.hidden);
+// RAW graph, as the modeller sends it. The frozen legacy answers were made without the flags the old client re-attached
+// at runtime, so parity is checked on the raw graph minus those (the API's own tests cover that they count).
+const RUNTIME_ONLY = ['pieceCode', 'isLeg', 'isPlinthPanel', 'isDrawerFront', 'isDrawerBoxPanel', 'isDoor'];
+const visible = (d) => golden(d, 'raw').map((n) => Object.fromEntries(Object.entries(n).filter(([k]) => !RUNTIME_ONLY.includes(k))));
 const close = (a, b) => Math.abs(a - b) < 1e-6;
 const rowsMatch = (rows, legacy) => rows.length === legacy.length && rows.every((r, i) => {
   const l = legacy[i];
@@ -125,7 +128,7 @@ console.log('PHASE 7 — nesting over real HTTP equals the original JS engine, A
   let bad = 0;
   for (const d of allDesigns) {
     const legacy = golden(d, 'legacyNesting');
-    const got = await postNesting(toPayload(visible(d)));
+    const got = await postNesting(toRawPayload(visible(d)));
     const diffs = deepDiff(stripAdditive(got), legacy);
     if (diffs.length) { bad++; console.error(`  ${d}: ${diffs.length} diff(s), first: ${diffs[0]}`); }
   }
@@ -168,7 +171,7 @@ if (process.env.API_URL_BUSY) {
   const { createHttp } = await import('../src/api/http.js');
   const busy = createHttp({ baseUrl: process.env.API_URL_BUSY });
   let err = null;
-  try { await busy.request('/v1/nesting', { method: 'POST', body: { panels: toPayload(visible('box_plain')) } }); } catch (e) { err = e; }
+  try { await busy.request('/v1/nesting', { method: 'POST', body: { panels: toRawPayload(visible('box_plain')) } }); } catch (e) { err = e; }
   check("503 -> ApiError code 'busy'", err?.code === 'busy' && err?.status === 503);
   const { describeApiError } = await import('../src/api/errors.js');
   check('mapped to the friendly retryable message', describeApiError(err).retryable && /busy/i.test(describeApiError(err).message));

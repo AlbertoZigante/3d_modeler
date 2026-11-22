@@ -1,0 +1,488 @@
+diff --git a/src/api/openapi.json b/src/api/openapi.json
+index 3679a4e..8b1a7ec 100644
+--- a/src/api/openapi.json
++++ b/src/api/openapi.json
+@@ -618,10 +618,11 @@
+         "type": "object"
+       },
+       "BomRequest": {
++        "description": "RAW panel graph, like the rules chain: the server resolves it itself (sizes are never taken from the client).",
+         "properties": {
+           "panels": {
+             "items": {
+-              "$ref": "#/components/schemas/Panel"
++              "$ref": "#/components/schemas/RawPanelNode"
+             },
+             "maxItems": 500,
+             "title": "Panels",
+@@ -1826,6 +1827,7 @@
+         "type": "object"
+       },
+       "NestingRequest": {
++        "description": "RAW panel graph + options (see BomRequest): sizes come from the server-side resolver.",
+         "properties": {
+           "options": {
+             "$ref": "#/components/schemas/NestingOptions",
+@@ -1835,7 +1837,7 @@
+           },
+           "panels": {
+             "items": {
+-              "$ref": "#/components/schemas/Panel"
++              "$ref": "#/components/schemas/RawPanelNode"
+             },
+             "maxItems": 500,
+             "title": "Panels",
+@@ -1872,136 +1874,6 @@
+         "title": "NestingResponse",
+         "type": "object"
+       },
+-      "Panel": {
+-        "description": "A RESOLVED panel (output of the modeller's resolveConstraints).",
+-        "properties": {
+-          "bandedEdges": {
+-            "default": [],
+-            "items": {
+-              "maxLength": 200,
+-              "type": "string"
+-            },
+-            "maxItems": 64,
+-            "title": "Bandededges",
+-            "type": "array"
+-          },
+-          "boxGroupId": {
+-            "anyOf": [
+-              {
+-                "maxLength": 200,
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Boxgroupid"
+-          },
+-          "groupId": {
+-            "anyOf": [
+-              {
+-                "maxLength": 200,
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Groupid"
+-          },
+-          "height": {
+-            "exclusiveMinimum": 0.0,
+-            "maximum": 5000.0,
+-            "title": "Height",
+-            "type": "number"
+-          },
+-          "id": {
+-            "maxLength": 200,
+-            "title": "Id",
+-            "type": "string"
+-          },
+-          "isBoxPanel": {
+-            "default": false,
+-            "title": "Isboxpanel",
+-            "type": "boolean"
+-          },
+-          "isDoor": {
+-            "default": false,
+-            "title": "Isdoor",
+-            "type": "boolean"
+-          },
+-          "isDrawerBoxPanel": {
+-            "default": false,
+-            "title": "Isdrawerboxpanel",
+-            "type": "boolean"
+-          },
+-          "isDrawerFront": {
+-            "default": false,
+-            "title": "Isdrawerfront",
+-            "type": "boolean"
+-          },
+-          "isLeg": {
+-            "default": false,
+-            "title": "Isleg",
+-            "type": "boolean"
+-          },
+-          "isPlinthPanel": {
+-            "default": false,
+-            "title": "Isplinthpanel",
+-            "type": "boolean"
+-          },
+-          "material": {
+-            "maxLength": 200,
+-            "title": "Material",
+-            "type": "string"
+-          },
+-          "name": {
+-            "anyOf": [
+-              {
+-                "maxLength": 200,
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Name"
+-          },
+-          "pieceCode": {
+-            "anyOf": [
+-              {
+-                "maxLength": 200,
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Piececode"
+-          },
+-          "thickness": {
+-            "exclusiveMinimum": 0.0,
+-            "maximum": 100.0,
+-            "title": "Thickness",
+-            "type": "number"
+-          },
+-          "width": {
+-            "exclusiveMinimum": 0.0,
+-            "maximum": 5000.0,
+-            "title": "Width",
+-            "type": "number"
+-          }
+-        },
+-        "required": [
+-          "id",
+-          "width",
+-          "height",
+-          "thickness",
+-          "material"
+-        ],
+-        "title": "Panel",
+-        "type": "object"
+-      },
+       "PanelSet": {
+         "description": "Request body of POST /v1/joints, /v1/hardware-plan and /v1/assembly.",
+         "properties": {
+@@ -3344,6 +3216,7 @@
+     },
+     "/v1/bom": {
+       "post": {
++        "description": "RAW graph -> server-side resolve -> BOM. Client-supplied sizes are never used.",
+         "operationId": "bom_v1_bom_post",
+         "parameters": [
+           {
+diff --git a/src/api/payload.js b/src/api/payload.js
+index 3b651ab..3f25e26 100644
+--- a/src/api/payload.js
++++ b/src/api/payload.js
+@@ -1,29 +1,7 @@
+ /**
+- * api/payload.js — pure (no DOM, no fetch): shapes RESOLVED panels into the
+- * request body the API expects (schema: api repo, app/schemas/bom.py Panel).
++ * api/payload.js — pure (no DOM, no fetch): shapes the RAW panel graph into the request body of every endpoint
++ * that takes panels (BOM, nesting, joints, hardware plan, assembly; schema: api repo, app/schemas/panels.py).
+  */
+-// Only the fields the server's BOM needs — resolved nodes carry far more.
+-export function toPayload(panels) {
+-  return panels.map((p) => ({
+-    id: p.id,
+-    name: p.name,
+-    pieceCode: p.pieceCode,
+-    width: p.width,
+-    height: p.height,
+-    thickness: p.thickness,
+-    material: p.material,
+-    bandedEdges: p.bandedEdges || [],
+-    groupId: p.groupId ?? null,
+-    boxGroupId: p.boxGroupId ?? null,
+-    isDoor: !!p.isDoor,
+-    isPlinthPanel: !!p.isPlinthPanel,
+-    isLeg: !!p.isLeg,
+-    isBoxPanel: !!p.isBoxPanel,
+-    isDrawerFront: !!p.isDrawerFront,
+-    isDrawerBoxPanel: !!p.isDrawerBoxPanel,
+-  }));
+-}
+-
+ /**
+  * Fields of the RAW panel graph the API accepts (schema: api repo,
+  * app/schemas/panels.py RawPanelNode — mirrored in src/api/openapi.json).
+diff --git a/src/api/schema.d.ts b/src/api/schema.d.ts
+index 2eac57b..1de711c 100644
+--- a/src/api/schema.d.ts
++++ b/src/api/schema.d.ts
+@@ -50,7 +50,10 @@ export interface paths {
+         };
+         get?: never;
+         put?: never;
+-        /** Bom */
++        /**
++         * Bom
++         * @description RAW graph -> server-side resolve -> BOM. Client-supplied sizes are never used.
++         */
+         post: operations["bom_v1_bom_post"];
+         delete?: never;
+         options?: never;
+@@ -309,10 +312,13 @@ export interface components {
+             /** Warnings */
+             warnings: string[];
+         };
+-        /** BomRequest */
++        /**
++         * BomRequest
++         * @description RAW panel graph, like the rules chain: the server resolves it itself (sizes are never taken from the client).
++         */
+         BomRequest: {
+             /** Panels */
+-            panels: components["schemas"]["Panel"][];
++            panels: components["schemas"]["RawPanelNode"][];
+         };
+         /** BomResponse */
+         BomResponse: {
+@@ -732,7 +738,10 @@ export interface components {
+             /** Kerfmm */
+             kerfMm?: number | null;
+         };
+-        /** NestingRequest */
++        /**
++         * NestingRequest
++         * @description RAW panel graph + options (see BomRequest): sizes come from the server-side resolver.
++         */
+         NestingRequest: {
+             /**
+              * @default {
+@@ -741,7 +750,7 @@ export interface components {
+              */
+             options: components["schemas"]["NestingOptions"];
+             /** Panels */
+-            panels: components["schemas"]["Panel"][];
++            panels: components["schemas"]["RawPanelNode"][];
+         };
+         /** NestingResponse */
+         NestingResponse: {
+@@ -750,65 +759,6 @@ export interface components {
+             results: components["schemas"]["NestResult"][];
+             summary: components["schemas"]["NestSummary"];
+         };
+-        /**
+-         * Panel
+-         * @description A RESOLVED panel (output of the modeller's resolveConstraints).
+-         */
+-        Panel: {
+-            /**
+-             * Bandededges
+-             * @default []
+-             */
+-            bandedEdges: string[];
+-            /** Boxgroupid */
+-            boxGroupId?: string | null;
+-            /** Groupid */
+-            groupId?: string | null;
+-            /** Height */
+-            height: number;
+-            /** Id */
+-            id: string;
+-            /**
+-             * Isboxpanel
+-             * @default false
+-             */
+-            isBoxPanel: boolean;
+-            /**
+-             * Isdoor
+-             * @default false
+-             */
+-            isDoor: boolean;
+-            /**
+-             * Isdrawerboxpanel
+-             * @default false
+-             */
+-            isDrawerBoxPanel: boolean;
+-            /**
+-             * Isdrawerfront
+-             * @default false
+-             */
+-            isDrawerFront: boolean;
+-            /**
+-             * Isleg
+-             * @default false
+-             */
+-            isLeg: boolean;
+-            /**
+-             * Isplinthpanel
+-             * @default false
+-             */
+-            isPlinthPanel: boolean;
+-            /** Material */
+-            material: string;
+-            /** Name */
+-            name?: string | null;
+-            /** Piececode */
+-            pieceCode?: string | null;
+-            /** Thickness */
+-            thickness: number;
+-            /** Width */
+-            width: number;
+-        };
+         /**
+          * PanelSet
+          * @description Request body of POST /v1/joints, /v1/hardware-plan and /v1/assembly.
+diff --git a/src/modeller-main.js b/src/modeller-main.js
+index cda7895..8ff2e1e 100644
+--- a/src/modeller-main.js
++++ b/src/modeller-main.js
+@@ -1438,7 +1438,7 @@ function renderAllInner() {
+ 
+   renderInspectorOnly();
+ 
+-  requestBom(visiblePanels); // async + debounced: BOM is computed by the API (see ui/cutlist.js)
++  requestBom(panels); // RAW graph; async + debounced: the API resolves it and computes the BOM (see ui/cutlist.js)
+   renderNestingSummary(); // re-check staleness against the latest BOM rows, without re-nesting
+   stageLabelEl.textContent = `${visiblePanels.length} node(s) · constraints active`;
+ 
+diff --git a/src/ui/cutlist.js b/src/ui/cutlist.js
+index 4998d3f..9d14c7a 100644
+--- a/src/ui/cutlist.js
++++ b/src/ui/cutlist.js
+@@ -7,7 +7,7 @@
+  * module instead of living as loose variables in modeller-main.js.
+  *
+  * BOM and nesting are computed by the BACKEND (repo: api — POST /v1/bom,
+- * POST /v1/nesting). The modeller sends RESOLVED panels (the same
++ * POST /v1/nesting). The modeller sends the RAW panel graph (the server resolves it; contract 2) (the same
+  * resolveConstraints output feeding the 3D/2D views); this file keeps the
+  * latest result for the PDF exports and the nesting-staleness banner.
+  * Debounce / cache / abort-stale / error state live in api/requester.js
+@@ -23,7 +23,7 @@
+  */
+ import { exportCutListPdf, exportNestingPdf } from '../engine/pdfExport-bom.js';
+ import { onRulesVersionChange, postBom, postNesting } from '../api/client.js';
+-import { toPayload } from '../api/payload.js';
++import { toRawPayload } from '../api/payload.js';
+ import { STALE_NOTE, describeApiError } from '../api/errors.js';
+ import { createLatestRequester } from '../api/requester.js';
+ import { escapeHtmlLocal, showToast } from './toast.js';
+@@ -89,7 +89,8 @@ function onNestingStateChange(state) {
+ 
+ // Called from renderAll(). Cheap and synchronous; the network call is debounced.
+ export function requestBom(panels) {
+-  bom.request(toPayload(panels));
++  // RAW graph: the server resolves it itself (sizes, hidden panels, codes) — nothing the browser computed is trusted.
++  bom.request(toRawPayload(panels));
+ }
+ 
+ const flushBom = () => bom.flush();
+diff --git a/tests/contract.test.mjs b/tests/contract.test.mjs
+index 30a09bd..e84f65b 100644
+--- a/tests/contract.test.mjs
++++ b/tests/contract.test.mjs
+@@ -12,7 +12,7 @@
+  */
+ import { readFileSync, readdirSync } from 'node:fs';
+ import { assert, assertEqual, section, report } from './helpers.mjs';
+-import { toRawPayload, RAW_PANEL_FIELDS, toPayload } from '../src/api/payload.js';
++import { toRawPayload, RAW_PANEL_FIELDS } from '../src/api/payload.js';
+ 
+ const spec = JSON.parse(readFileSync(new URL('../src/api/openapi.json', import.meta.url), 'utf8'));
+ const schemas = spec.components.schemas;
+@@ -59,9 +59,12 @@ section('nothing outside the contract leaves the browser', () => {
+   assertEqual(toRawPayload([]).length, 0, 'empty design -> empty payload');
+ });
+ 
+-section('BOM payload (resolved) unchanged', () => {
+-  const [p] = toPayload([{ id: 'a', name: 'A', width: 1, height: 2, thickness: 3, material: 'm' }]);
+-  assertEqual(Object.keys(p).length, 16, 'toPayload still sends its 16 BOM fields');
++section('BOM / nesting take the RAW graph (contract 2)', () => {
++  const ref = (p) => spec.paths[p].post.requestBody.content['application/json'].schema.$ref;
++  assert(ref('/v1/bom').endsWith('/BomRequest') && ref('/v1/nesting').endsWith('/NestingRequest'), 'bom / nesting request schemas exist');
++  const panelsRef = (name) => JSON.stringify(schemas[name]);
++  assert(panelsRef('BomRequest').includes('RawPanelNode'), 'BomRequest panels are RawPanelNode');
++  assert(panelsRef('NestingRequest').includes('RawPanelNode'), 'NestingRequest panels are RawPanelNode');
+ });
+ 
+ section('contract shape', () => {
+diff --git a/tests/cutlist.integration.test.mjs b/tests/cutlist.integration.test.mjs
+index 879a8c0..c8098c2 100644
+--- a/tests/cutlist.integration.test.mjs
++++ b/tests/cutlist.integration.test.mjs
+@@ -39,14 +39,17 @@ globalThis.__MODELLER_ENV__ = { VITE_API_URL: API_URL };
+ 
+ const { requestBom, ensureFreshBom, getLastBomRows, getBomStatus, runNesting, getNestingStatus, getLastNestingResult } = await import('../src/ui/cutlist.js');
+ const { postNesting } = await import('../src/api/client.js');
+-const { toPayload } = await import('../src/api/payload.js');
++const { toRawPayload } = await import('../src/api/payload.js');
+ import { readdirSync } from 'node:fs';
+ 
+ let pass = 0, fail = 0;
+ const check = (name, ok) => { ok ? pass++ : (fail++, console.error('  FAIL:', name)); };
+ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+ const golden = (d, f) => JSON.parse(readFileSync(new URL(`../fixtures/golden/${d}/${f}.json`, import.meta.url), 'utf8'));
+-const visible = (d) => golden(d, 'resolved').filter((p) => !p.hidden);
++// RAW graph, as the modeller sends it. The frozen legacy answers were made without the flags the old client re-attached
++// at runtime, so parity is checked on the raw graph minus those (the API's own tests cover that they count).
++const RUNTIME_ONLY = ['pieceCode', 'isLeg', 'isPlinthPanel', 'isDrawerFront', 'isDrawerBoxPanel', 'isDoor'];
++const visible = (d) => golden(d, 'raw').map((n) => Object.fromEntries(Object.entries(n).filter(([k]) => !RUNTIME_ONLY.includes(k))));
+ const close = (a, b) => Math.abs(a - b) < 1e-6;
+ const rowsMatch = (rows, legacy) => rows.length === legacy.length && rows.every((r, i) => {
+   const l = legacy[i];
+@@ -125,7 +128,7 @@ console.log('PHASE 7 — nesting over real HTTP equals the original JS engine, A
+   let bad = 0;
+   for (const d of allDesigns) {
+     const legacy = golden(d, 'legacyNesting');
+-    const got = await postNesting(toPayload(visible(d)));
++    const got = await postNesting(toRawPayload(visible(d)));
+     const diffs = deepDiff(stripAdditive(got), legacy);
+     if (diffs.length) { bad++; console.error(`  ${d}: ${diffs.length} diff(s), first: ${diffs[0]}`); }
+   }
+@@ -168,7 +171,7 @@ if (process.env.API_URL_BUSY) {
+   const { createHttp } = await import('../src/api/http.js');
+   const busy = createHttp({ baseUrl: process.env.API_URL_BUSY });
+   let err = null;
+-  try { await busy.request('/v1/nesting', { method: 'POST', body: { panels: toPayload(visible('box_plain')) } }); } catch (e) { err = e; }
++  try { await busy.request('/v1/nesting', { method: 'POST', body: { panels: toRawPayload(visible('box_plain')) } }); } catch (e) { err = e; }
+   check("503 -> ApiError code 'busy'", err?.code === 'busy' && err?.status === 503);
+   const { describeApiError } = await import('../src/api/errors.js');
+   check('mapped to the friendly retryable message', describeApiError(err).retryable && /busy/i.test(describeApiError(err).message));
+diff --git a/tests/payload.test.mjs b/tests/payload.test.mjs
+index 2fcd2c5..81f6a50 100644
+--- a/tests/payload.test.mjs
++++ b/tests/payload.test.mjs
+@@ -1,22 +1,21 @@
+-import { toPayload } from '../src/api/payload.js';
++import { toRawPayload } from '../src/api/payload.js';
+ 
+ let pass = 0, fail = 0;
+ const check = (name, ok) => { ok ? pass++ : (fail++, console.error('FAIL', name)); };
+ 
+ const node = {
+   id: 'p1', name: 'Left', pieceCode: 'B1-L', width: 400, height: 700, thickness: 18,
+-  material: 'Melamine White 18mm', groupId: 'g1', isBoxPanel: true,
+-  position: { x: 1, y: 2, z: 3 }, rotation: { x: 0, y: 0, z: 0 }, constraints: [{ big: 'junk' }],
++  material: 'Melamine White 18mm', groupId: 'g1', isBoxPanel: true, hidden: false,
++  position: { x: 1, y: 2, z: 3 }, resolvedWidth: 1, relations: [{ kind: 'joint' }], joints: [{ id: 'evil' }],
++  constraints: [{ id: 'c1', type: 'spansBetween', field: 'width' }],
+ };
+-const [out] = toPayload([node]);
++const [out] = toRawPayload([node]);
+ 
+-check('keeps geometry/material', out.width === 400 && out.height === 700 && out.thickness === 18 && out.material === node.material);
+-check('keeps identity', out.id === 'p1' && out.pieceCode === 'B1-L' && out.name === 'Left');
+-check('drops graph-only fields', !('position' in out) && !('constraints' in out) && !('rotation' in out));
+-check('defaults missing flags to false', out.isDoor === false && out.isLeg === false && out.isDrawerFront === false);
+-check('defaults bandedEdges to []', Array.isArray(out.bandedEdges) && out.bandedEdges.length === 0);
+-check('null (not undefined) for missing groups', out.boxGroupId === null && out.groupId === 'g1');
+-check('is JSON-serializable', JSON.parse(JSON.stringify(out)).id === 'p1');
++check('keeps the fields the server needs', out.id === 'p1' && out.width === 400 && out.pieceCode === 'B1-L' && out.hidden === false);
++check('keeps constraints (the server resolves them)', Array.isArray(out.constraints) && out.constraints.length === 1);
++check('drops resolved / UI-only fields', !('position' in out) && !('resolvedWidth' in out) && !('relations' in out) && !('joints' in out));
++check('empty design -> empty payload', toRawPayload([]).length === 0);
++check('undefined fields are not sent', !('rotation' in out));
+ 
+-console.log(`${pass}/${pass + fail} checks passed.`);
++console.log(`payload.test: ${pass} passed, ${fail} failed`);
+ process.exit(fail ? 1 : 0);

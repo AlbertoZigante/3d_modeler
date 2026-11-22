@@ -50,7 +50,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bom */
+        /**
+         * Bom
+         * @description RAW graph -> server-side resolve -> BOM. Client-supplied sizes are never used.
+         */
         post: operations["bom_v1_bom_post"];
         delete?: never;
         options?: never;
@@ -309,10 +312,13 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
-        /** BomRequest */
+        /**
+         * BomRequest
+         * @description RAW panel graph, like the rules chain: the server resolves it itself (sizes are never taken from the client).
+         */
         BomRequest: {
             /** Panels */
-            panels: components["schemas"]["Panel"][];
+            panels: components["schemas"]["RawPanelNode"][];
         };
         /** BomResponse */
         BomResponse: {
@@ -732,7 +738,10 @@ export interface components {
             /** Kerfmm */
             kerfMm?: number | null;
         };
-        /** NestingRequest */
+        /**
+         * NestingRequest
+         * @description RAW panel graph + options (see BomRequest): sizes come from the server-side resolver.
+         */
         NestingRequest: {
             /**
              * @default {
@@ -741,7 +750,7 @@ export interface components {
              */
             options: components["schemas"]["NestingOptions"];
             /** Panels */
-            panels: components["schemas"]["Panel"][];
+            panels: components["schemas"]["RawPanelNode"][];
         };
         /** NestingResponse */
         NestingResponse: {
@@ -749,65 +758,6 @@ export interface components {
             /** Results */
             results: components["schemas"]["NestResult"][];
             summary: components["schemas"]["NestSummary"];
-        };
-        /**
-         * Panel
-         * @description A RESOLVED panel (output of the modeller's resolveConstraints).
-         */
-        Panel: {
-            /**
-             * Bandededges
-             * @default []
-             */
-            bandedEdges: string[];
-            /** Boxgroupid */
-            boxGroupId?: string | null;
-            /** Groupid */
-            groupId?: string | null;
-            /** Height */
-            height: number;
-            /** Id */
-            id: string;
-            /**
-             * Isboxpanel
-             * @default false
-             */
-            isBoxPanel: boolean;
-            /**
-             * Isdoor
-             * @default false
-             */
-            isDoor: boolean;
-            /**
-             * Isdrawerboxpanel
-             * @default false
-             */
-            isDrawerBoxPanel: boolean;
-            /**
-             * Isdrawerfront
-             * @default false
-             */
-            isDrawerFront: boolean;
-            /**
-             * Isleg
-             * @default false
-             */
-            isLeg: boolean;
-            /**
-             * Isplinthpanel
-             * @default false
-             */
-            isPlinthPanel: boolean;
-            /** Material */
-            material: string;
-            /** Name */
-            name?: string | null;
-            /** Piececode */
-            pieceCode?: string | null;
-            /** Thickness */
-            thickness: number;
-            /** Width */
-            width: number;
         };
         /**
          * PanelSet

@@ -1,29 +1,7 @@
 /**
- * api/payload.js — pure (no DOM, no fetch): shapes RESOLVED panels into the
- * request body the API expects (schema: api repo, app/schemas/bom.py Panel).
+ * api/payload.js — pure (no DOM, no fetch): shapes the RAW panel graph into the request body of every endpoint
+ * that takes panels (BOM, nesting, joints, hardware plan, assembly; schema: api repo, app/schemas/panels.py).
  */
-// Only the fields the server's BOM needs — resolved nodes carry far more.
-export function toPayload(panels) {
-  return panels.map((p) => ({
-    id: p.id,
-    name: p.name,
-    pieceCode: p.pieceCode,
-    width: p.width,
-    height: p.height,
-    thickness: p.thickness,
-    material: p.material,
-    bandedEdges: p.bandedEdges || [],
-    groupId: p.groupId ?? null,
-    boxGroupId: p.boxGroupId ?? null,
-    isDoor: !!p.isDoor,
-    isPlinthPanel: !!p.isPlinthPanel,
-    isLeg: !!p.isLeg,
-    isBoxPanel: !!p.isBoxPanel,
-    isDrawerFront: !!p.isDrawerFront,
-    isDrawerBoxPanel: !!p.isDrawerBoxPanel,
-  }));
-}
-
 /**
  * Fields of the RAW panel graph the API accepts (schema: api repo,
  * app/schemas/panels.py RawPanelNode — mirrored in src/api/openapi.json).
