@@ -2,7 +2,7 @@
  * api/errors.js — what an ApiError means for the person using the app.
  *
  * Codes come from two places (see api/http.js):
- *   the API (documented in openapi.json): invalid_api_key, unauthorized, invalid_token, token_expired,
+ *   the API (documented in openapi.json): invalid_api_key, unauthorized, invalid_token, token_expired, invalid_credentials,
  *     rate_limited, validation_error, payload_too_large, busy, nesting_timeout, not_implemented, internal_error
  *   the client transport: unreachable, timeout, aborted, not_configured
  *
@@ -14,6 +14,7 @@
 export const API_ERROR_MESSAGES = {
   invalid_api_key: 'Invalid or missing API key',
   unauthorized: 'Please sign in to use this feature.',
+  invalid_credentials: 'Wrong username or password.',
   invalid_token: 'Your session is not valid — please sign in again.',
   token_expired: 'Your session has expired — please sign in again.',
   rate_limited: 'Too many requests — wait a moment and try again.',
@@ -34,7 +35,7 @@ export const API_ERROR_MESSAGES = {
 const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown']);
 
 /** Sign-in problems: the person must (re)authenticate — retrying the same call cannot help. */
-export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired']);
+export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'invalid_credentials']);
 
 /** Shown under the message while the cut list cannot refresh. */
 export const STALE_NOTE = 'The cut list is out of date. It refreshes automatically on your next edit, or when you open the cut list.';

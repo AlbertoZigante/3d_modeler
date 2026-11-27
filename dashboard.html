@@ -168,7 +168,8 @@
     color: var(--surface);
   }
 
-  #manage-billing-btn {
+  #manage-billing-btn,
+  #sign-out-btn {
     padding: 7px 8px;
     font-size: 11.5px;
     border-radius: 6px;
@@ -538,6 +539,7 @@
       </div>
 
       <button type="button" id="manage-billing-btn">Manage billing</button>
+      <button type="button" id="sign-out-btn">Sign out</button>
     </div>
 
     <div>
@@ -597,12 +599,17 @@
 
 <script type="module">
   import { tr } from '/src/i18n/index.js';
+  import { auth } from '/src/auth/index.js';
+  import { gateSignedIn } from '/src/auth/gate.js';
+
+  // The dashboard needs a signed-in user: nothing below runs (or is even visible) until there is a valid session.
+  const sessionUser = await gateSignedIn();
 
   /*
    * Prototype dashboard: user + projects and their per-project
    * document pipeline. There's no backend yet, so everything is
-   * kept in localStorage under 'dm_user' / 'dm_projects' /
-   * 'dm_current_project'. The 3D modeller (modeller.html) hands
+   * kept in localStorage under 'dm_projects' / 'dm_current_project'
+   * (the signed-in user comes from the auth session; plan / billing are placeholders until they are server-side). The 3D modeller (modeller.html) hands
    * off here via the Validate button, which marks the '3d-model'
    * step of the current project as confirmed before navigating â€”
    * see modeller-main.js's validate-btn listener.
@@ -639,20 +646,16 @@
     },
   ];
 
+  // Identity = the auth session. Plan / payment method are NOT stored in the browser any more: they belong to the
+  // server (entitlements, billing) and show placeholders until that exists.
   function loadUser() {
-    let user = null;
-    try { user = JSON.parse(localStorage.getItem('dm_user')); } catch {}
-    if (!user) {
-      user = {
-        name: 'Alberto',
-        email: 'alberto@example.com',
-        plan: 'Free',
-        paymentMethod: null, // e.g. { brand: 'Visa', last4: '4242' } once billing is wired
-        memberSince: new Date().toISOString().slice(0, 10),
-      };
-      localStorage.setItem('dm_user', JSON.stringify(user));
-    }
-    return user;
+    return {
+      name: sessionUser.name,
+      email: sessionUser.id,
+      plan: 'Free',
+      paymentMethod: null, // e.g. { brand: 'Visa', last4: '4242' } once billing is wired
+      memberSince: '—',
+    };
   }
 
   function emptySteps() {
@@ -702,6 +705,7 @@
   sidebarToggleBtn.addEventListener('click', () => sidebarEl.classList.toggle('open'));
   sidebarBackdrop.addEventListener('click', () => sidebarEl.classList.remove('open'));
 
+  document.getElementById('sign-out-btn').addEventListener('click', () => auth.signOut());
   document.getElementById('user-name').textContent = user.name;
   document.getElementById('user-email').textContent = user.email;
   document.getElementById('user-avatar').textContent = user.name.charAt(0).toUpperCase();

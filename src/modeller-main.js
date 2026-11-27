@@ -33,6 +33,8 @@
  */
 import { fetchAssemblyPlan, fetchHardwarePlan } from './api/client.js';
 import { describeApiError } from './api/errors.js';
+import { auth } from './auth/index.js';
+import { mountAuthBadge, openSignIn, requireSignIn } from './auth/ui.js';
 import './i18n/boot.js';
 import { protectNames } from './units/index.js';
 import {
@@ -267,9 +269,11 @@ function openExportTab() {
 function reportPlanError(err, tab) {
   try { tab?.close(); } catch { /* already gone */ }
   showActionToast(describeApiError(err).message);
+  if (auth.handleAuthError(err)) openSignIn(); // the session ended: ask for it again
 }
 
 printJointsBtn?.addEventListener('click', (event) => {
+  if (!requireSignIn()) return;
   showActionToast('Generating PDF…');
   const resolved = resolveConstraints(panels);
   const { joints, collisions } = detectJoints(resolved);
@@ -301,6 +305,7 @@ printJointsBtn?.addEventListener('click', (event) => {
 // directly, so this bypasses pdfExport.js entirely: a plain Blob
 // download, no PDF library involved.
 exportJointsJsonBtn?.addEventListener('click', () => {
+  if (!requireSignIn()) return;
   showActionToast('Exporting JSON…');
   const resolved = resolveConstraints(panels);
   const { joints, collisions } = detectJoints(resolved);
@@ -328,20 +333,29 @@ function printAssemblyManual({ targetWindow = null } = {}) {
     .catch((err) => reportPlanError(err, targetWindow));
 }
 printAssemblyBtn?.addEventListener('click', () => {
+  if (!requireSignIn()) return;
   showActionToast('Generating PDF…');
   printAssemblyManual({ targetWindow: openExportTab() });
 });
 topbarOpenCutlistBtn?.addEventListener('click', (event) => {
+  if (!requireSignIn()) return;
   showActionToast('Generating PDF…');
   openCutListWindow(event.ctrlKey || event.metaKey);
 });
 topbarNestCutlistBtn?.addEventListener('click', (event) => {
+  if (!requireSignIn()) return;
   showActionToast('Generating PDF…');
   openNestingPlan(event.ctrlKey || event.metaKey);
 });
 syncHistoryButtons();
 
+// ---- Sign-in: the modeller is free; the API-backed features (cut list, nesting, joint report, assembly) need a user.
+mountAuthBadge(document.getElementById('auth-badge'));
+auth.init().then(() => requestBom(panels)); // config + stored session known: compute the cut list, or show the notice
+auth.onChange(() => requestBom(panels)); // signed in / out
+
 document.getElementById('export-bom-pdf-btn')?.addEventListener('click', () => {
+  if (!requireSignIn()) return;
   showActionToast('Generating PDF…');
   exportBomPdf();
 });

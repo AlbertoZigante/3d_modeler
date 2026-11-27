@@ -27,6 +27,8 @@ import { toRawPayload } from '../api/payload.js';
 import { STALE_NOTE, describeApiError } from '../api/errors.js';
 import { createLatestRequester } from '../api/requester.js';
 import { escapeHtmlLocal, showToast } from './toast.js';
+import { auth } from '../auth/index.js';
+import { openSignIn, requireSignIn } from '../auth/ui.js';
 
 const nestingSummaryEl = document.getElementById('nesting-summary');
 const nestButtonEl = document.getElementById('topbar-nest-cutlist-btn');
@@ -61,6 +63,7 @@ let lastNestingResult = null; // { nestResults, summary, signature } | null
 
 function reportApiError(err) {
   console.error('Backend call failed:', err);
+  if (auth.handleAuthError(err)) renderNestingSummary(); // the session is gone: show the sign-in notice
   const { code, message, silent } = describeApiError(err);
   if (silent || lastToastCode === code) return;
   lastToastCode = code;
@@ -89,11 +92,21 @@ function onNestingStateChange(state) {
 
 // Called from renderAll(). Cheap and synchronous; the network call is debounced.
 export function requestBom(panels) {
+  // Not signed in where sign-in is required: no request (it would only answer 401); the sidebar says why.
+  if (auth.needsSignIn()) { renderNestingSummary(); return; }
   // RAW graph: the server resolves it itself (sizes, hidden panels, codes) — nothing the browser computed is trusted.
   bom.request(toRawPayload(panels));
 }
 
 const flushBom = () => bom.flush();
+
+nestingSummaryEl?.addEventListener('click', (event) => { if (event.target.closest('[data-signin]')) openSignIn(); });
+
+// Signing out drops everything computed for that user; signing in lets the cut list compute again.
+auth.onChange(() => {
+  if (!auth.isSignedIn()) { bom.invalidate(); nesting.invalidate(); lastNestingResult = null; }
+  renderNestingSummary();
+});
 
 // The API's rules changed under a running session (deploy): results computed before are stale.
 onRulesVersionChange(() => {
@@ -139,6 +152,7 @@ function openPlaceholderWindow() {
 }
 
 export async function openCutListWindow(newWindow = false) {
+  if (!requireSignIn()) return;
   const targetWindow = isBomFresh() ? null : openPlaceholderWindow();
   const rows = await ensureFreshBom();
   if (rows.length === 0) {
@@ -149,6 +163,7 @@ export async function openCutListWindow(newWindow = false) {
 }
 
 export async function exportBomPdf() {
+  if (!requireSignIn()) return;
   const rows = await ensureFreshBom();
   if (rows.length === 0) return;
   exportCutListPdf(rows, { projectName: 'Cut List' });
@@ -183,6 +198,7 @@ export async function runNesting() {
 }
 
 export async function openNestingPlan(newWindow = false) {
+  if (!requireSignIn()) return;
   if (nestingBusy) return; // already running: ignore the extra click (before opening a tab for it)
   const { payload } = bom.peek();
   if (!payload || payload.length === 0) return;
@@ -198,6 +214,11 @@ export async function openNestingPlan(newWindow = false) {
 
 export function renderNestingSummary() {
   if (!nestingSummaryEl) return;
+
+  if (auth.needsSignIn()) {
+    nestingSummaryEl.innerHTML = `<div class="warning-banner auth-notice">${escapeHtmlLocal('Sign in to compute the cut list, nesting plans and assembly instructions.')}<button type="button" class="auth-btn" data-signin>Sign in</button></div>`;
+    return;
+  }
 
   // Visible degraded state (not just a toast): the cut list can't refresh while the API is failing.
   let outage = '';

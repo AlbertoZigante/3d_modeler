@@ -41,6 +41,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auth Config */
+        get: operations["auth_config_v1_auth_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Development login (AUTH_PROVIDER=local) */
+        post: operations["login_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who the API thinks you are (also validates a stored session) */
+        get: operations["me_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bom": {
         parameters: {
             query?: never;
@@ -311,6 +362,18 @@ export interface components {
             warningCodes: ("door_build_flat" | "door_support_hinges" | "drawer_complete_box" | "vertical_before_top" | "horizontal_before_back" | "back_after_internals" | "top_after_internals" | "keep_panel_separate" | "handle_fit_flat")[];
             /** Warnings */
             warnings: string[];
+        };
+        /** AuthConfig */
+        AuthConfig: {
+            /** Loginavailable */
+            loginAvailable: boolean;
+            /** Loginrequired */
+            loginRequired: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "none" | "local";
         };
         /**
          * BomRequest
@@ -619,6 +682,27 @@ export interface components {
             /** Joints */
             joints: components["schemas"]["Joint"][];
         };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
+        };
+        /** LoginResponse */
+        LoginResponse: {
+            /** Accesstoken */
+            accessToken: string;
+            /** Expiresin */
+            expiresIn: number;
+            /**
+             * Tokentype
+             * @default Bearer
+             * @constant
+             */
+            tokenType: "Bearer";
+            user: components["schemas"]["SessionUser"];
+        };
         /** Material */
         Material: {
             /**
@@ -690,6 +774,16 @@ export interface components {
             quantity: number;
             /** Thickness */
             thickness: number;
+        };
+        /** Me */
+        Me: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "anonymous" | "api_key" | "user";
         };
         /** NestResult */
         NestResult: {
@@ -1051,6 +1145,13 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** SessionUser */
+        SessionUser: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** Sheet */
         Sheet: {
             /** Heightmm */
@@ -1190,7 +1291,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1253,7 +1354,7 @@ export interface operations {
                     "application/json": components["schemas"]["AssemblyResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1298,6 +1399,181 @@ export interface operations {
             };
         };
     };
+    auth_config_v1_auth_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfig"];
+                };
+            };
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=rate_limited (wait Retry-After seconds) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    login_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=rate_limited (wait Retry-After seconds) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    me_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=rate_limited (wait Retry-After seconds) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     bom_v1_bom_post: {
         parameters: {
             query?: never;
@@ -1323,7 +1599,7 @@ export interface operations {
                     "application/json": components["schemas"]["BomResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1389,7 +1665,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1452,7 +1728,7 @@ export interface operations {
                     "application/json": components["schemas"]["HardwarePlanResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1522,7 +1798,7 @@ export interface operations {
                     "application/json": components["schemas"]["JointsResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1592,7 +1868,7 @@ export interface operations {
                     "application/json": components["schemas"]["NestingResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1657,7 +1933,7 @@ export interface operations {
                     "application/json": components["schemas"]["VersionInfo"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
             401: {
                 headers: {
                     [name: string]: unknown;

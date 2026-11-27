@@ -54,6 +54,21 @@ export function postNesting(panels, nestingOptions = {}, options) {
   return request('/v1/nesting', { method: 'POST', body: { panels, options: nestingOptions }, ...options });
 }
 
+/** GET /v1/auth/config -> { provider, loginAvailable, loginRequired } (public) */
+export function getAuthConfig(options) {
+  return request('/v1/auth/config', options);
+}
+
+/** POST /v1/auth/login { username, password } -> { accessToken, tokenType, expiresIn, user } (development provider) */
+export function postLogin(username, password, options) {
+  return request('/v1/auth/login', { method: 'POST', body: { username, password }, ...options });
+}
+
+/** GET /v1/auth/me -> { id, kind }: validates the stored token */
+export function getMe(options) {
+  return request('/v1/auth/me', options);
+}
+
 /** GET /v1/version -> { apiVersion, rulesVersion, contractVersion } */
 export function getVersion(options) {
   return request('/v1/version', options);
@@ -82,6 +97,9 @@ export function postAssembly(rawPanels, options) {
 const hardwareFetcher = createPlanFetcher({ call: (payload, options) => postHardwarePlan(payload, options) });
 const assemblyFetcher = createPlanFetcher({ call: (payload, options) => postAssembly(payload, options) });
 http.onRulesVersionChange(() => { hardwareFetcher.invalidate(); assemblyFetcher.invalidate(); });
+
+/** Forget cached hardware / assembly plans (the signed-in user changed). */
+export const clearPlanCaches = () => { hardwareFetcher.invalidate(); assemblyFetcher.invalidate(); };
 
 /** RAW panels -> hardware plan (cached). */
 export const fetchHardwarePlan = (rawPanels, options) => hardwareFetcher.fetchPlan(rawPanels, options);

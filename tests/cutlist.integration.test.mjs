@@ -22,7 +22,7 @@ const API_URL = process.env.API_URL;
 if (!API_URL) { console.log('SKIP: set API_URL (e.g. http://localhost:8000) to run the end-to-end cutlist test.'); process.exit(0); }
 
 // ---- minimal browser stand-ins (cutlist.js touches document at import time)
-const summaryEl = { innerHTML: '' };
+const summaryEl = { innerHTML: '', addEventListener() {} };
 globalThis.document = {
   getElementById: (id) => (id === 'nesting-summary' ? summaryEl : null),
   documentElement: { dataset: {} },
