@@ -17,7 +17,12 @@ export const API_ERROR_MESSAGES = {
   invalid_credentials: 'Wrong username or password.',
   invalid_token: 'Your session is not valid — please sign in again.',
   token_expired: 'Your session has expired — please sign in again.',
+  token_revoked: 'Your session was ended — please sign in again.',
+  plan_required: 'Your plan does not include this feature.',
+  forbidden: 'You are not allowed to do this.',
   rate_limited: 'Too many requests — wait a moment and try again.',
+  quota_exceeded: 'You have used today\'s quota for this feature — try again tomorrow or upgrade your plan.',
+  auth_unavailable: 'Cannot verify your session right now — try again in a few seconds.',
   internal_error: 'The server had a problem — please try again.',
   validation_error: 'The design could not be processed (invalid data).',
   payload_too_large: 'The design is too large to process.',
@@ -32,10 +37,10 @@ export const API_ERROR_MESSAGES = {
 };
 
 /** Retrying the SAME action can help (transient), as opposed to needing a change of design/config. */
-const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown']);
+const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown', 'auth_unavailable']);
 
 /** Sign-in problems: the person must (re)authenticate — retrying the same call cannot help. */
-export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'invalid_credentials']);
+export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'token_revoked', 'invalid_credentials']);
 
 /** Shown under the message while the cut list cannot refresh. */
 export const STALE_NOTE = 'The cut list is out of date. It refreshes automatically on your next edit, or when you open the cut list.';

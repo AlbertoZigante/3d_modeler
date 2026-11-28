@@ -19,6 +19,7 @@ const api = {
   getAuthConfig: () => http.request('/v1/auth/config'),
   login: (username, password) => http.request('/v1/auth/login', { method: 'POST', body: { username, password } }),
   getMe: () => http.request('/v1/auth/me'),
+  logout: (token) => http.request('/v1/auth/logout', { method: 'POST', token }),
 };
 const auth = createAuthService({ session, api });
 const codeOf = async (p) => { try { await p; return 'ok'; } catch (e) { return e.code; } };
@@ -33,8 +34,13 @@ await auth.signIn('alberto', process.env.TEST_PASSWORD ?? 'alberto-local-2026');
 check('signed in as alberto', auth.getUser()?.name === 'alberto' && auth.canUseApi());
 check('service call with the session works', (await codeOf(bom())) === 'ok');
 check('/me confirms the session', (await api.getMe()).kind === 'user');
+const me = await api.getMe();
+if (me.plan !== null) check('API reports the plan and roles of the user (entitlements on)', me.plan === 'pro' && me.roles.includes('admin'));
+const oldToken = auth.getAccessToken();
 auth.signOut();
 check('after sign-out the service is closed again', (await codeOf(bom())) === 'unauthorized');
+await new Promise((r) => setTimeout(r, 300)); // the server-side logout is fire-and-forget
+check('the signed-out token is dead on the SERVER too (token_revoked)', (await codeOf(http.request('/v1/bom', { method: 'POST', body: { panels: [] }, token: oldToken }))) === 'token_revoked');
 
 console.log(`auth.integration: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

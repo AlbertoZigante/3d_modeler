@@ -88,5 +88,33 @@ console.log('service');
   check('a 401 later flips it to "sign-in required"', (down.handleAuthError({ code: 'unauthorized' }), down.needsSignIn()));
 }
 
+console.log('server-side authorization');
+{
+  const logouts = [];
+  const api = {
+    getAuthConfig: async () => ({ provider: 'local', loginAvailable: true, loginRequired: true }),
+    login: async () => ({ accessToken: 'jwt-A', expiresIn: 3600, user }),
+    logout: async (token) => { logouts.push(token); },
+    getMe: async () => ({ id: user.id, kind: 'user', plan: 'free', roles: ['admin'], features: ['bom'], quotas: [{ feature: 'nesting', limit: 5, remaining: 3, resetsInS: 100 }] }),
+  };
+  const auth = createAuthService({ session: createSession({ storage: memStorage() }), api });
+  await auth.init();
+  check('no profile while signed out', auth.getProfile() === null && !auth.hasRole('admin'));
+  await auth.signIn('alberto', 'x');
+  await auth.refreshProfile();
+  check('profile (plan, quotas) after sign-in', auth.getProfile().plan === 'free' && auth.getProfile().quotas[0].remaining === 3);
+  check('roles come from the profile', auth.hasRole('admin') && !auth.hasRole('root'));
+  auth.signOut();
+  await Promise.resolve();
+  check('sign-out ends the session ON THE SERVER with the token it just cleared', logouts.length === 1 && logouts[0] === 'jwt-A');
+  check('and drops the profile', auth.getProfile() === null && auth.getAccessToken() === null);
+  await auth.signIn('alberto', 'x');
+  check('token_revoked ends the session like an expired one', auth.handleAuthError({ code: 'token_revoked' }) === true && !auth.isSignedIn());
+  const failing = createAuthService({ session: createSession({ storage: memStorage() }), api: { ...api, logout: async () => { throw new Error('offline'); } } });
+  await failing.signIn('a', 'b');
+  let threw = false; try { failing.signOut(); await new Promise((r) => setTimeout(r, 0)); } catch { threw = true; }
+  check('an offline logout never breaks the local sign-out', !threw && !failing.isSignedIn());
+}
+
 console.log(`auth.test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

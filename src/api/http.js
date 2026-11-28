@@ -43,7 +43,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
     if (previous !== null && previous !== seen) listeners.forEach((cb) => cb(seen, previous));
   }
 
-  async function request(path, { method = 'GET', body, signal } = {}) {
+  async function request(path, { method = 'GET', body, signal, token: tokenOverride } = {}) {
     if (!enabled) throw new ApiError('Backend not configured (VITE_API_URL is empty)', { code: 'not_configured' });
 
     const controller = new AbortController();
@@ -54,7 +54,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
 
     try {
       if (signal?.aborted) throw new ApiError(`API ${path} aborted`, { code: 'aborted' });
-      const token = getToken ? await getToken() : null;
+      const token = tokenOverride ?? (getToken ? await getToken() : null); // override: sign-out must use THE token it ends
       const response = await doFetch(`${base}${path}`, {
         method,
         headers: {
@@ -78,6 +78,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
           status: response.status, code, retryAfterS: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
         });
       }
+      if (response.status === 204) return null; // no body (logout, revoke)
       return await response.json();
     } catch (err) {
       if (err instanceof ApiError) throw err;

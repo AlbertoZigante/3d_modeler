@@ -64,6 +64,11 @@ export function postLogin(username, password, options) {
   return request('/v1/auth/login', { method: 'POST', body: { username, password }, ...options });
 }
 
+/** POST /v1/auth/logout -> 204: the server stops accepting this token. `token` is passed explicitly (the session is already cleared). */
+export function postLogout(token, options) {
+  return request('/v1/auth/logout', { method: 'POST', token, ...options });
+}
+
 /** GET /v1/auth/me -> { id, kind }: validates the stored token */
 export function getMe(options) {
   return request('/v1/auth/me', options);

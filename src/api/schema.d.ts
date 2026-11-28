@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{sub}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End every session of a user (tokens issued up to now stop working) */
+        post: operations["revoke_user_v1_admin_users__sub__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assembly": {
         parameters: {
             query?: never;
@@ -69,6 +86,23 @@ export interface paths {
         put?: never;
         /** Development login (AUTH_PROVIDER=local) */
         post: operations["login_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End this session on the server (the token stops working now) */
+        post: operations["logout_v1_auth_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -777,6 +811,11 @@ export interface components {
         };
         /** Me */
         Me: {
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
             /** Id */
             id: string;
             /**
@@ -784,6 +823,18 @@ export interface components {
              * @enum {string}
              */
             kind: "anonymous" | "api_key" | "user";
+            /** Plan */
+            plan?: string | null;
+            /**
+             * Quotas
+             * @default []
+             */
+            quotas: components["schemas"]["QuotaStatus"][];
+            /**
+             * Roles
+             * @default []
+             */
+            roles: string[];
         };
         /** NestResult */
         NestResult: {
@@ -915,6 +966,17 @@ export interface components {
             y: number;
             /** Z */
             z: number;
+        };
+        /** QuotaStatus */
+        QuotaStatus: {
+            /** Feature */
+            feature: string;
+            /** Limit */
+            limit: number;
+            /** Remaining */
+            remaining: number;
+            /** Resetsins */
+            resetsInS: number;
         };
         /** RawPanelNode */
         RawPanelNode: {
@@ -1291,8 +1353,17 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1318,8 +1389,94 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_user_v1_admin_users__sub__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1354,8 +1511,17 @@ export interface operations {
                     "application/json": components["schemas"]["AssemblyResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1381,7 +1547,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1396,6 +1562,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -1417,8 +1592,17 @@ export interface operations {
                     "application/json": components["schemas"]["AuthConfig"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1444,8 +1628,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1477,8 +1670,17 @@ export interface operations {
                     "application/json": components["schemas"]["LoginResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1504,8 +1706,92 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    logout_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1536,8 +1822,17 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1563,8 +1858,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1599,8 +1903,17 @@ export interface operations {
                     "application/json": components["schemas"]["BomResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1626,8 +1939,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1665,8 +1987,17 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1692,8 +2023,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1728,8 +2068,17 @@ export interface operations {
                     "application/json": components["schemas"]["HardwarePlanResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1755,7 +2104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1770,6 +2119,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -1798,8 +2156,17 @@ export interface operations {
                     "application/json": components["schemas"]["JointsResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1825,7 +2192,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1840,6 +2207,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -1868,8 +2244,17 @@ export interface operations {
                     "application/json": components["schemas"]["NestingResponse"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1895,7 +2280,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1904,7 +2289,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=busy (retry shortly, see Retry-After) | code=nesting_timeout */
+            /** @description code=busy (retry shortly, see Retry-After) | code=nesting_timeout | code=auth_unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1933,8 +2318,17 @@ export interface operations {
                     "application/json": components["schemas"]["VersionInfo"];
                 };
             };
-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
+            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1960,8 +2354,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

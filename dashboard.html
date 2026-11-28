@@ -646,13 +646,17 @@
     },
   ];
 
+  // The plan comes from the API (a claim of the signed token); '—' while the API runs without plans.
+  const planLabel = (plan) => (plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : '—');
+  await auth.refreshProfile();
+
   // Identity = the auth session. Plan / payment method are NOT stored in the browser any more: they belong to the
   // server (entitlements, billing) and show placeholders until that exists.
   function loadUser() {
     return {
       name: sessionUser.name,
       email: sessionUser.id,
-      plan: 'Free',
+      plan: planLabel(auth.getProfile()?.plan),
       paymentMethod: null, // e.g. { brand: 'Visa', last4: '4242' } once billing is wired
       memberSince: '—',
     };
@@ -712,7 +716,7 @@
 
   const planBadge = document.getElementById('user-plan');
   planBadge.textContent = user.plan;
-  planBadge.classList.toggle('pro', user.plan !== 'Free');
+  planBadge.classList.toggle('pro', user.plan === 'Pro');
 
   document.getElementById('user-project-count').textContent = projects.length;
 

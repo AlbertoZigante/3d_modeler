@@ -1,0 +1,1832 @@
+diff --git a/dashboard.html b/dashboard.html
+index 3dfac0a..e8e7edf 100644
+--- a/dashboard.html
++++ b/dashboard.html
+@@ -646,13 +646,17 @@
+     },
+   ];
+ 
++  // The plan comes from the API (a claim of the signed token); '—' while the API runs without plans.
++  const planLabel = (plan) => (plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : '—');
++  await auth.refreshProfile();
++
+   // Identity = the auth session. Plan / payment method are NOT stored in the browser any more: they belong to the
+   // server (entitlements, billing) and show placeholders until that exists.
+   function loadUser() {
+     return {
+       name: sessionUser.name,
+       email: sessionUser.id,
+-      plan: 'Free',
++      plan: planLabel(auth.getProfile()?.plan),
+       paymentMethod: null, // e.g. { brand: 'Visa', last4: '4242' } once billing is wired
+       memberSince: '—',
+     };
+@@ -712,7 +716,7 @@
+ 
+   const planBadge = document.getElementById('user-plan');
+   planBadge.textContent = user.plan;
+-  planBadge.classList.toggle('pro', user.plan !== 'Free');
++  planBadge.classList.toggle('pro', user.plan === 'Pro');
+ 
+   document.getElementById('user-project-count').textContent = projects.length;
+ 
+diff --git a/src/api/client.js b/src/api/client.js
+index 69a385d..392ad9e 100644
+--- a/src/api/client.js
++++ b/src/api/client.js
+@@ -64,6 +64,11 @@ export function postLogin(username, password, options) {
+   return request('/v1/auth/login', { method: 'POST', body: { username, password }, ...options });
+ }
+ 
++/** POST /v1/auth/logout -> 204: the server stops accepting this token. `token` is passed explicitly (the session is already cleared). */
++export function postLogout(token, options) {
++  return request('/v1/auth/logout', { method: 'POST', token, ...options });
++}
++
+ /** GET /v1/auth/me -> { id, kind }: validates the stored token */
+ export function getMe(options) {
+   return request('/v1/auth/me', options);
+diff --git a/src/api/errors.js b/src/api/errors.js
+index b3cc90b..4e9fffb 100644
+--- a/src/api/errors.js
++++ b/src/api/errors.js
+@@ -17,7 +17,12 @@ export const API_ERROR_MESSAGES = {
+   invalid_credentials: 'Wrong username or password.',
+   invalid_token: 'Your session is not valid — please sign in again.',
+   token_expired: 'Your session has expired — please sign in again.',
++  token_revoked: 'Your session was ended — please sign in again.',
++  plan_required: 'Your plan does not include this feature.',
++  forbidden: 'You are not allowed to do this.',
+   rate_limited: 'Too many requests — wait a moment and try again.',
++  quota_exceeded: 'You have used today\'s quota for this feature — try again tomorrow or upgrade your plan.',
++  auth_unavailable: 'Cannot verify your session right now — try again in a few seconds.',
+   internal_error: 'The server had a problem — please try again.',
+   validation_error: 'The design could not be processed (invalid data).',
+   payload_too_large: 'The design is too large to process.',
+@@ -32,10 +37,10 @@ export const API_ERROR_MESSAGES = {
+ };
+ 
+ /** Retrying the SAME action can help (transient), as opposed to needing a change of design/config. */
+-const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown']);
++const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown', 'auth_unavailable']);
+ 
+ /** Sign-in problems: the person must (re)authenticate — retrying the same call cannot help. */
+-export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'invalid_credentials']);
++export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'token_revoked', 'invalid_credentials']);
+ 
+ /** Shown under the message while the cut list cannot refresh. */
+ export const STALE_NOTE = 'The cut list is out of date. It refreshes automatically on your next edit, or when you open the cut list.';
+diff --git a/src/api/http.js b/src/api/http.js
+index 8d07967..ee7e120 100644
+--- a/src/api/http.js
++++ b/src/api/http.js
+@@ -43,7 +43,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
+     if (previous !== null && previous !== seen) listeners.forEach((cb) => cb(seen, previous));
+   }
+ 
+-  async function request(path, { method = 'GET', body, signal } = {}) {
++  async function request(path, { method = 'GET', body, signal, token: tokenOverride } = {}) {
+     if (!enabled) throw new ApiError('Backend not configured (VITE_API_URL is empty)', { code: 'not_configured' });
+ 
+     const controller = new AbortController();
+@@ -54,7 +54,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
+ 
+     try {
+       if (signal?.aborted) throw new ApiError(`API ${path} aborted`, { code: 'aborted' });
+-      const token = getToken ? await getToken() : null;
++      const token = tokenOverride ?? (getToken ? await getToken() : null); // override: sign-out must use THE token it ends
+       const response = await doFetch(`${base}${path}`, {
+         method,
+         headers: {
+@@ -78,6 +78,7 @@ export function createHttp({ baseUrl = '', apiKey = '', timeoutMs = 20000, fetch
+           status: response.status, code, retryAfterS: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+         });
+       }
++      if (response.status === 204) return null; // no body (logout, revoke)
+       return await response.json();
+     } catch (err) {
+       if (err instanceof ApiError) throw err;
+diff --git a/src/api/openapi.json b/src/api/openapi.json
+index 8b82821..4d5f8cd 100644
+--- a/src/api/openapi.json
++++ b/src/api/openapi.json
+@@ -1766,6 +1766,14 @@
+       },
+       "Me": {
+         "properties": {
++          "features": {
++            "default": [],
++            "items": {
++              "type": "string"
++            },
++            "title": "Features",
++            "type": "array"
++          },
+           "id": {
+             "title": "Id",
+             "type": "string"
+@@ -1778,6 +1786,33 @@
+             ],
+             "title": "Kind",
+             "type": "string"
++          },
++          "plan": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Plan"
++          },
++          "quotas": {
++            "default": [],
++            "items": {
++              "$ref": "#/components/schemas/QuotaStatus"
++            },
++            "title": "Quotas",
++            "type": "array"
++          },
++          "roles": {
++            "default": [],
++            "items": {
++              "type": "string"
++            },
++            "title": "Roles",
++            "type": "array"
+           }
+         },
+         "required": [
+@@ -2140,6 +2175,34 @@
+         "title": "Point3",
+         "type": "object"
+       },
++      "QuotaStatus": {
++        "properties": {
++          "feature": {
++            "title": "Feature",
++            "type": "string"
++          },
++          "limit": {
++            "title": "Limit",
++            "type": "integer"
++          },
++          "remaining": {
++            "title": "Remaining",
++            "type": "integer"
++          },
++          "resetsInS": {
++            "title": "Resetsins",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "feature",
++          "limit",
++          "remaining",
++          "resetsInS"
++        ],
++        "title": "QuotaStatus",
++        "type": "object"
++      },
+       "RawPanelNode": {
+         "properties": {
+           "axisA": {
+@@ -3184,7 +3247,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3214,7 +3287,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Health",
+@@ -3223,6 +3306,125 @@
+         ]
+       }
+     },
++    "/v1/admin/users/{sub}/revoke": {
++      "post": {
++        "operationId": "revoke_user_v1_admin_users__sub__revoke_post",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "sub",
++            "required": true,
++            "schema": {
++              "maxLength": 128,
++              "minLength": 1,
++              "title": "Sub",
++              "type": "string"
++            }
++          },
++          {
++            "in": "header",
++            "name": "x-api-key",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "X-Api-Key"
++            }
++          },
++          {
++            "in": "header",
++            "name": "authorization",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Authorization"
++            }
++          }
++        ],
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
++          },
++          "413": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=payload_too_large"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=validation_error"
++          },
++          "429": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
++          }
++        },
++        "summary": "End every session of a user (tokens issued up to now stop working)",
++        "tags": [
++          "admin"
++        ]
++      }
++    },
+     "/v1/assembly": {
+       "post": {
+         "description": "RAW graph -> server-side resolve -> joints -> hardware -> ordered steps + clusters + tools.",
+@@ -3290,7 +3492,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3320,10 +3532,20 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
+           },
+           "501": {
+             "description": "Not implemented yet (contract only)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Assembly",
+@@ -3354,7 +3576,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3384,7 +3616,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Auth Config",
+@@ -3425,7 +3667,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3455,7 +3707,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Development login (AUTH_PROVIDER=local)",
+@@ -3464,6 +3726,114 @@
+         ]
+       }
+     },
++    "/v1/auth/logout": {
++      "post": {
++        "operationId": "logout_v1_auth_logout_post",
++        "parameters": [
++          {
++            "in": "header",
++            "name": "x-api-key",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "X-Api-Key"
++            }
++          },
++          {
++            "in": "header",
++            "name": "authorization",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Authorization"
++            }
++          }
++        ],
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
++          },
++          "413": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=payload_too_large"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=validation_error"
++          },
++          "429": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
++          }
++        },
++        "summary": "End this session on the server (the token stops working now)",
++        "tags": [
++          "auth"
++        ]
++      }
++    },
+     "/v1/auth/me": {
+       "get": {
+         "operationId": "me_v1_auth_me_get",
+@@ -3520,7 +3890,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3550,7 +3930,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Who the API thinks you are (also validates a stored session)",
+@@ -3626,7 +4016,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3656,7 +4056,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Bom",
+@@ -3728,7 +4138,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3758,7 +4178,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Materials",
+@@ -3834,7 +4264,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3864,10 +4304,20 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
+           },
+           "501": {
+             "description": "Not implemented yet (contract only)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Hardware Plan",
+@@ -3943,7 +4393,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -3973,10 +4433,20 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
+           },
+           "501": {
+             "description": "Not implemented yet (contract only)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Joints",
+@@ -4051,7 +4521,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -4081,7 +4561,7 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
+           },
+           "503": {
+             "content": {
+@@ -4091,7 +4571,7 @@
+                 }
+               }
+             },
+-            "description": "code=busy (retry shortly, see Retry-After) | code=nesting_timeout"
++            "description": "code=busy (retry shortly, see Retry-After) | code=nesting_timeout | code=auth_unavailable"
+           }
+         },
+         "summary": "Nesting",
+@@ -4122,7 +4602,17 @@
+                 }
+               }
+             },
+-            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials"
++            "description": "code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=plan_required (the plan lacks this feature) | code=forbidden (needs a role)"
+           },
+           "413": {
+             "content": {
+@@ -4152,7 +4642,17 @@
+                 }
+               }
+             },
+-            "description": "code=rate_limited (wait Retry-After seconds)"
++            "description": "code=rate_limited | code=quota_exceeded (wait Retry-After seconds)"
++          },
++          "503": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorBody"
++                }
++              }
++            },
++            "description": "code=auth_unavailable (cannot verify the session; retry shortly)"
+           }
+         },
+         "summary": "Version",
+diff --git a/src/api/schema.d.ts b/src/api/schema.d.ts
+index d20f43c..56b7793 100644
+--- a/src/api/schema.d.ts
++++ b/src/api/schema.d.ts
+@@ -21,6 +21,23 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/v1/admin/users/{sub}/revoke": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** End every session of a user (tokens issued up to now stop working) */
++        post: operations["revoke_user_v1_admin_users__sub__revoke_post"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/v1/assembly": {
+         parameters: {
+             query?: never;
+@@ -75,6 +92,23 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/v1/auth/logout": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** End this session on the server (the token stops working now) */
++        post: operations["logout_v1_auth_logout_post"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/v1/auth/me": {
+         parameters: {
+             query?: never;
+@@ -777,6 +811,11 @@ export interface components {
+         };
+         /** Me */
+         Me: {
++            /**
++             * Features
++             * @default []
++             */
++            features: string[];
+             /** Id */
+             id: string;
+             /**
+@@ -784,6 +823,18 @@ export interface components {
+              * @enum {string}
+              */
+             kind: "anonymous" | "api_key" | "user";
++            /** Plan */
++            plan?: string | null;
++            /**
++             * Quotas
++             * @default []
++             */
++            quotas: components["schemas"]["QuotaStatus"][];
++            /**
++             * Roles
++             * @default []
++             */
++            roles: string[];
+         };
+         /** NestResult */
+         NestResult: {
+@@ -916,6 +967,17 @@ export interface components {
+             /** Z */
+             z: number;
+         };
++        /** QuotaStatus */
++        QuotaStatus: {
++            /** Feature */
++            feature: string;
++            /** Limit */
++            limit: number;
++            /** Remaining */
++            remaining: number;
++            /** Resetsins */
++            resetsInS: number;
++        };
+         /** RawPanelNode */
+         RawPanelNode: {
+             /** Axisa */
+@@ -1291,7 +1353,84 @@ export interface operations {
+                     "application/json": unknown;
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=payload_too_large */
++            413: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=validation_error */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
++            429: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++        };
++    };
++    revoke_user_v1_admin_users__sub__revoke_post: {
++        parameters: {
++            query?: never;
++            header?: {
++                "x-api-key"?: string | null;
++                authorization?: string | null;
++            };
++            path: {
++                sub: string;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description Successful Response */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1300,6 +1439,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1318,7 +1466,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1327,6 +1475,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     assembly_v1_assembly_post: {
+@@ -1354,7 +1511,7 @@ export interface operations {
+                     "application/json": components["schemas"]["AssemblyResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1363,6 +1520,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1381,7 +1547,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1397,6 +1563,15 @@ export interface operations {
+                 };
+                 content?: never;
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     auth_config_v1_auth_config_get: {
+@@ -1417,7 +1592,7 @@ export interface operations {
+                     "application/json": components["schemas"]["AuthConfig"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1426,6 +1601,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1444,7 +1628,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1453,6 +1637,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     login_v1_auth_login_post: {
+@@ -1477,7 +1670,7 @@ export interface operations {
+                     "application/json": components["schemas"]["LoginResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1486,6 +1679,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1504,7 +1706,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1513,6 +1715,90 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++        };
++    };
++    logout_v1_auth_logout_post: {
++        parameters: {
++            query?: never;
++            header?: {
++                "x-api-key"?: string | null;
++                authorization?: string | null;
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description Successful Response */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=payload_too_large */
++            413: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=validation_error */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
++            429: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     me_v1_auth_me_get: {
+@@ -1536,7 +1822,7 @@ export interface operations {
+                     "application/json": components["schemas"]["Me"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1545,6 +1831,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1563,7 +1858,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1572,6 +1867,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     bom_v1_bom_post: {
+@@ -1599,7 +1903,7 @@ export interface operations {
+                     "application/json": components["schemas"]["BomResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1608,6 +1912,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1626,7 +1939,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1635,6 +1948,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     materials_v1_catalog_materials_get: {
+@@ -1665,7 +1987,7 @@ export interface operations {
+                 };
+                 content?: never;
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1674,6 +1996,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1692,7 +2023,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1701,6 +2032,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     hardware_plan_v1_hardware_plan_post: {
+@@ -1728,7 +2068,7 @@ export interface operations {
+                     "application/json": components["schemas"]["HardwarePlanResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1737,6 +2077,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1755,7 +2104,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1771,6 +2120,15 @@ export interface operations {
+                 };
+                 content?: never;
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     joints_v1_joints_post: {
+@@ -1798,7 +2156,7 @@ export interface operations {
+                     "application/json": components["schemas"]["JointsResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1807,6 +2165,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1825,7 +2192,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1841,6 +2208,15 @@ export interface operations {
+                 };
+                 content?: never;
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+     nesting_v1_nesting_post: {
+@@ -1868,7 +2244,7 @@ export interface operations {
+                     "application/json": components["schemas"]["NestingResponse"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1877,6 +2253,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1895,7 +2280,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1904,7 +2289,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=busy (retry shortly, see Retry-After) | code=nesting_timeout */
++            /** @description code=busy (retry shortly, see Retry-After) | code=nesting_timeout | code=auth_unavailable */
+             503: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1933,7 +2318,7 @@ export interface operations {
+                     "application/json": components["schemas"]["VersionInfo"];
+                 };
+             };
+-            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials */
++            /** @description code=invalid_api_key | code=unauthorized | code=invalid_token | code=token_expired | code=invalid_credentials | code=token_revoked */
+             401: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1942,6 +2327,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=plan_required (the plan lacks this feature) | code=forbidden (needs a role) */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+             /** @description code=payload_too_large */
+             413: {
+                 headers: {
+@@ -1960,7 +2354,7 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
+-            /** @description code=rate_limited (wait Retry-After seconds) */
++            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+             429: {
+                 headers: {
+                     [name: string]: unknown;
+@@ -1969,6 +2363,15 @@ export interface operations {
+                     "application/json": components["schemas"]["ErrorBody"];
+                 };
+             };
++            /** @description code=auth_unavailable (cannot verify the session; retry shortly) */
++            503: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ErrorBody"];
++                };
++            };
+         };
+     };
+ }
+diff --git a/src/auth/index.js b/src/auth/index.js
+index fc17560..a3e785b 100644
+--- a/src/auth/index.js
++++ b/src/auth/index.js
+@@ -2,13 +2,13 @@
+  * auth/index.js — the app's single auth service, wired to this repo's API. Importing it registers the token provider
+  * of the transport, so every API call carries the signed-in user's token (nothing else has to know).
+  */
+-import { clearPlanCaches, getAuthConfig, getMe, postLogin, setAuthTokenProvider } from '../api/client.js';
++import { clearPlanCaches, getAuthConfig, getMe, postLogin, postLogout, setAuthTokenProvider } from '../api/client.js';
+ import { createSession } from './session.js';
+ import { createAuthService } from './service.js';
+ 
+ export const auth = createAuthService({
+   session: createSession(),
+-  api: { getAuthConfig, login: postLogin, getMe },
++  api: { getAuthConfig, login: postLogin, logout: postLogout, getMe },
+ });
+ 
+ setAuthTokenProvider(() => auth.getAccessToken());
+diff --git a/src/auth/service.js b/src/auth/service.js
+index d6a358d..1ae90e1 100644
+--- a/src/auth/service.js
++++ b/src/auth/service.js
+@@ -5,7 +5,9 @@
+  * `api` is the ADAPTER to whatever signs people in:
+  *   getAuthConfig()            -> { provider, loginAvailable, loginRequired }   (public)
+  *   login(username, password)  -> { accessToken, expiresIn, user: { id, name } }
+- *   getMe()                    -> { id, kind }   (validates the stored token)
++ *   getMe()                    -> { id, kind, plan, roles, features, quotas }   (validates the stored token; plan et al. are
++ *                                  null / empty while the API runs without entitlements)
++ *   logout(token)              -> void   (optional: ends the session on the server)
+  * Today it is this repo's API (api/client.js: development provider, POST /v1/auth/login). A real service
+  * (Supabase, Auth0, ...) is another adapter with the same three functions; callers only use what is returned here.
+  *
+@@ -14,10 +16,11 @@
+  *     no valid session; it concerns the API-backed features (cut list, nesting, hardware, assembly)
+  *   - an unknown configuration (API unreachable) never blocks the UI: the normal error path reports it
+  */
+-const SESSION_ERRORS = new Set(['unauthorized', 'invalid_token', 'token_expired']);
++const SESSION_ERRORS = new Set(['unauthorized', 'invalid_token', 'token_expired', 'token_revoked']);
+ 
+ export function createAuthService({ session, api }) {
+   let config = null; // { provider, loginAvailable, loginRequired } | null = unknown
++  let profile = null; // what the API says about the signed-in user: plan, roles, features, quotas (null until known)
+   let ready = null;
+   const listeners = new Set();
+   const emit = () => listeners.forEach((cb) => { try { cb(); } catch (err) { console.error('[auth] listener failed', err); } });
+@@ -31,7 +34,7 @@ export function createAuthService({ session, api }) {
+ 
+   async function validate() {
+     if (!session.get()) return;
+-    try { await api.getMe(); } catch (err) { if (SESSION_ERRORS.has(err?.code)) session.clear(); }
++    try { profile = await api.getMe(); } catch (err) { if (SESSION_ERRORS.has(err?.code)) session.clear(); }
+   }
+ 
+   const isSignedIn = () => session.get() !== null;
+@@ -44,6 +47,11 @@ export function createAuthService({ session, api }) {
+     getAccessToken: () => session.get()?.token ?? null,
+     isSignedIn,
+     getUser: () => session.get()?.user ?? null,
++    /** { plan, roles, features, quotas } of the signed-in user as last reported by the API (null = unknown). */
++    getProfile: () => (isSignedIn() ? profile : null),
++    /** Re-reads the profile (after using a quota-limited feature, to show what is left). */
++    async refreshProfile() { if (isSignedIn()) { try { profile = await api.getMe(); emit(); } catch { /* keep the last one */ } } return profile; },
++    hasRole: (role) => Boolean(profile?.roles?.includes(role)) && isSignedIn(),
+     /** true = the API requires sign-in, false = it does not, null = unknown. */
+     isRequired: () => (config ? Boolean(config.loginRequired) : null),
+     needsSignIn: () => config?.loginRequired === true && !isSignedIn(),
+@@ -51,13 +59,22 @@ export function createAuthService({ session, api }) {
+     async signIn(username, password) {
+       const res = await api.login(username, password);
+       session.set({ token: res.accessToken, user: res.user, expiresIn: res.expiresIn });
++      profile = null;
++      this.refreshProfile(); // plan / quotas for the UI; never blocks or fails the sign-in
+       return session.get().user;
+     },
+-    signOut() { session.clear(); },
++    /** Ends the session here AND on the server (best effort: the local sign-out never waits for it). */
++    signOut() {
++      const token = session.get()?.token;
++      profile = null;
++      session.clear();
++      if (token && api.logout) api.logout(token).catch(() => { /* offline: the token still expires by itself */ });
++    },
+     /** A service call answered 401: the session is gone. Returns true when it was a sign-in problem. */
+     handleAuthError(err) {
+       if (!SESSION_ERRORS.has(err?.code)) return false;
+       session.clear();
++      profile = null;
+       config = { ...(config ?? { provider: 'none', loginAvailable: false }), loginRequired: true };
+       emit();
+       return true;
+diff --git a/src/i18n/catalog.js b/src/i18n/catalog.js
+index 0e26438..633a4cd 100644
+--- a/src/i18n/catalog.js
++++ b/src/i18n/catalog.js
+@@ -437,6 +437,11 @@ export const CATALOG = [
+   ['Sign in to open your dashboard.', 'Connectez-vous pour ouvrir votre tableau de bord.', 'Accedi per aprire la tua dashboard.'],
+   ['Sign-in is provided by an external identity service that is not connected yet.', 'La connexion est fournie par un service d\'identité externe qui n\'est pas encore connecté.', 'L\'accesso è fornito da un servizio di identità esterno non ancora collegato.'],
+   ['Signed in — click the button again.', 'Connecté — cliquez de nouveau sur le bouton.', 'Accesso effettuato — fai di nuovo clic sul pulsante.'],
++  ['Your session was ended — please sign in again.', 'Votre session a été terminée — veuillez vous reconnecter.', 'La tua sessione è stata chiusa — accedi di nuovo.'],
++  ['Your plan does not include this feature.', 'Votre offre n\'inclut pas cette fonctionnalité.', 'Il tuo piano non include questa funzione.'],
++  ['You are not allowed to do this.', 'Vous n\'êtes pas autorisé à faire cela.', 'Non sei autorizzato a farlo.'],
++  ['You have used today\'s quota for this feature — try again tomorrow or upgrade your plan.', 'Vous avez utilisé le quota du jour pour cette fonctionnalité — réessayez demain ou changez d\'offre.', 'Hai esaurito la quota di oggi per questa funzione — riprova domani o passa a un piano superiore.'],
++  ['Cannot verify your session right now — try again in a few seconds.', 'Impossible de vérifier votre session pour le moment — réessayez dans quelques secondes.', 'Impossibile verificare la sessione in questo momento — riprova tra qualche secondo.'],
+   ['Please sign in to use this feature.', 'Connectez-vous pour utiliser cette fonction.', 'Accedi per usare questa funzione.'],
+   ['Your session is not valid — please sign in again.', "Votre session n'est pas valide — reconnectez-vous.", 'La tua sessione non è valida — accedi di nuovo.'],
+   ['Your session has expired — please sign in again.', 'Votre session a expiré — reconnectez-vous.', 'La tua sessione è scaduta — accedi di nuovo.'],
+diff --git a/tests/auth.integration.test.mjs b/tests/auth.integration.test.mjs
+index ace4111..1383872 100644
+--- a/tests/auth.integration.test.mjs
++++ b/tests/auth.integration.test.mjs
+@@ -19,6 +19,7 @@ const api = {
+   getAuthConfig: () => http.request('/v1/auth/config'),
+   login: (username, password) => http.request('/v1/auth/login', { method: 'POST', body: { username, password } }),
+   getMe: () => http.request('/v1/auth/me'),
++  logout: (token) => http.request('/v1/auth/logout', { method: 'POST', token }),
+ };
+ const auth = createAuthService({ session, api });
+ const codeOf = async (p) => { try { await p; return 'ok'; } catch (e) { return e.code; } };
+@@ -33,8 +34,13 @@ await auth.signIn('alberto', process.env.TEST_PASSWORD ?? 'alberto-local-2026');
+ check('signed in as alberto', auth.getUser()?.name === 'alberto' && auth.canUseApi());
+ check('service call with the session works', (await codeOf(bom())) === 'ok');
+ check('/me confirms the session', (await api.getMe()).kind === 'user');
++const me = await api.getMe();
++if (me.plan !== null) check('API reports the plan and roles of the user (entitlements on)', me.plan === 'pro' && me.roles.includes('admin'));
++const oldToken = auth.getAccessToken();
+ auth.signOut();
+ check('after sign-out the service is closed again', (await codeOf(bom())) === 'unauthorized');
++await new Promise((r) => setTimeout(r, 300)); // the server-side logout is fire-and-forget
++check('the signed-out token is dead on the SERVER too (token_revoked)', (await codeOf(http.request('/v1/bom', { method: 'POST', body: { panels: [] }, token: oldToken }))) === 'token_revoked');
+ 
+ console.log(`auth.integration: ${pass} passed, ${fail} failed`);
+ process.exit(fail ? 1 : 0);
+diff --git a/tests/auth.test.mjs b/tests/auth.test.mjs
+index 4929459..288eaf1 100644
+--- a/tests/auth.test.mjs
++++ b/tests/auth.test.mjs
+@@ -88,5 +88,33 @@ console.log('service');
+   check('a 401 later flips it to "sign-in required"', (down.handleAuthError({ code: 'unauthorized' }), down.needsSignIn()));
+ }
+ 
++console.log('server-side authorization');
++{
++  const logouts = [];
++  const api = {
++    getAuthConfig: async () => ({ provider: 'local', loginAvailable: true, loginRequired: true }),
++    login: async () => ({ accessToken: 'jwt-A', expiresIn: 3600, user }),
++    logout: async (token) => { logouts.push(token); },
++    getMe: async () => ({ id: user.id, kind: 'user', plan: 'free', roles: ['admin'], features: ['bom'], quotas: [{ feature: 'nesting', limit: 5, remaining: 3, resetsInS: 100 }] }),
++  };
++  const auth = createAuthService({ session: createSession({ storage: memStorage() }), api });
++  await auth.init();
++  check('no profile while signed out', auth.getProfile() === null && !auth.hasRole('admin'));
++  await auth.signIn('alberto', 'x');
++  await auth.refreshProfile();
++  check('profile (plan, quotas) after sign-in', auth.getProfile().plan === 'free' && auth.getProfile().quotas[0].remaining === 3);
++  check('roles come from the profile', auth.hasRole('admin') && !auth.hasRole('root'));
++  auth.signOut();
++  await Promise.resolve();
++  check('sign-out ends the session ON THE SERVER with the token it just cleared', logouts.length === 1 && logouts[0] === 'jwt-A');
++  check('and drops the profile', auth.getProfile() === null && auth.getAccessToken() === null);
++  await auth.signIn('alberto', 'x');
++  check('token_revoked ends the session like an expired one', auth.handleAuthError({ code: 'token_revoked' }) === true && !auth.isSignedIn());
++  const failing = createAuthService({ session: createSession({ storage: memStorage() }), api: { ...api, logout: async () => { throw new Error('offline'); } } });
++  await failing.signIn('a', 'b');
++  let threw = false; try { failing.signOut(); await new Promise((r) => setTimeout(r, 0)); } catch { threw = true; }
++  check('an offline logout never breaks the local sign-out', !threw && !failing.isSignedIn());
++}
++
+ console.log(`auth.test: ${pass} passed, ${fail} failed`);
+ process.exit(fail ? 1 : 0);
