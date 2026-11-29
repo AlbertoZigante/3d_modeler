@@ -1371,6 +1371,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1389,7 +1398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1448,6 +1457,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1466,7 +1484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1529,6 +1547,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1547,7 +1574,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1610,6 +1637,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1628,7 +1664,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1688,6 +1724,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1706,7 +1751,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1763,6 +1808,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1781,7 +1835,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1840,6 +1894,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1858,7 +1921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1921,6 +1984,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -1939,7 +2011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2005,6 +2077,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -2023,7 +2104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2086,6 +2167,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -2104,7 +2194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2174,6 +2264,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -2192,7 +2291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2262,6 +2361,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -2280,7 +2388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2336,6 +2444,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description code=request_timeout (the body arrived too slowly) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description code=payload_too_large */
             413: {
                 headers: {
@@ -2354,7 +2471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description code=rate_limited | code=quota_exceeded (wait Retry-After seconds) */
+            /** @description code=rate_limited | code=quota_exceeded | code=concurrent_limit (wait Retry-After seconds) */
             429: {
                 headers: {
                     [name: string]: unknown;

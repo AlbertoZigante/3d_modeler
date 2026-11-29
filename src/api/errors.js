@@ -21,6 +21,8 @@ export const API_ERROR_MESSAGES = {
   plan_required: 'Your plan does not include this feature.',
   forbidden: 'You are not allowed to do this.',
   rate_limited: 'Too many requests — wait a moment and try again.',
+  concurrent_limit: 'A nesting is already running — wait for it to finish.',
+  request_timeout: 'The design took too long to reach the server — check your connection and try again.',
   quota_exceeded: 'You have used today\'s quota for this feature — try again tomorrow or upgrade your plan.',
   auth_unavailable: 'Cannot verify your session right now — try again in a few seconds.',
   internal_error: 'The server had a problem — please try again.',
@@ -37,7 +39,7 @@ export const API_ERROR_MESSAGES = {
 };
 
 /** Retrying the SAME action can help (transient), as opposed to needing a change of design/config. */
-const RETRYABLE = new Set(['busy', 'rate_limited', 'internal_error', 'unreachable', 'timeout', 'unknown', 'auth_unavailable']);
+const RETRYABLE = new Set(['busy', 'rate_limited', 'concurrent_limit', 'request_timeout', 'internal_error', 'unreachable', 'timeout', 'unknown', 'auth_unavailable']);
 
 /** Sign-in problems: the person must (re)authenticate — retrying the same call cannot help. */
 export const AUTH_CODES = new Set(['invalid_api_key', 'unauthorized', 'invalid_token', 'token_expired', 'token_revoked', 'invalid_credentials']);

@@ -442,6 +442,8 @@ export const CATALOG = [
   ['You are not allowed to do this.', 'Vous n\'êtes pas autorisé à faire cela.', 'Non sei autorizzato a farlo.'],
   ['You have used today\'s quota for this feature — try again tomorrow or upgrade your plan.', 'Vous avez utilisé le quota du jour pour cette fonctionnalité — réessayez demain ou changez d\'offre.', 'Hai esaurito la quota di oggi per questa funzione — riprova domani o passa a un piano superiore.'],
   ['Cannot verify your session right now — try again in a few seconds.', 'Impossible de vérifier votre session pour le moment — réessayez dans quelques secondes.', 'Impossibile verificare la sessione in questo momento — riprova tra qualche secondo.'],
+  ['A nesting is already running — wait for it to finish.', 'Une optimisation est déjà en cours — attendez qu\'elle se termine.', 'Un\'ottimizzazione è già in corso — attendi che finisca.'],
+  ['The design took too long to reach the server — check your connection and try again.', 'Le projet a mis trop de temps à atteindre le serveur — vérifiez votre connexion et réessayez.', 'Il progetto ci ha messo troppo a raggiungere il server — controlla la connessione e riprova.'],
   ['Please sign in to use this feature.', 'Connectez-vous pour utiliser cette fonction.', 'Accedi per usare questa funzione.'],
   ['Your session is not valid — please sign in again.', "Votre session n'est pas valide — reconnectez-vous.", 'La tua sessione non è valida — accedi di nuovo.'],
   ['Your session has expired — please sign in again.', 'Votre session a expiré — reconnectez-vous.', 'La tua sessione è scaduta — accedi di nuovo.'],
