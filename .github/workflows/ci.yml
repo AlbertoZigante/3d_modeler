@@ -9,7 +9,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run api:types:check      # openapi.json + schema.d.ts match the API contract
-      - run: npm run test:unit            # http / errors / contract / payload / plans / i18n steps / manual
+      - run: npm run test:unit            # requester / http / contract / payload / auth / errors / plans / i18n steps / manual
       - run: npm run test:engine          # live geometry: joints, clearance, hardware subset, spacing, validator ...
       - run: npm run test:bundle          # builds, then fails if business logic leaked into the bundle
 
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: 3d_modeler }
       - uses: actions/checkout@v4
-        with: { repository: AlbertoZigante/api, ref: python-migration, path: api }
+        with: { repository: AlbertoZigante/api, ref: master, path: api }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4

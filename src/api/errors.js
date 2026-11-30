@@ -2,8 +2,9 @@
  * api/errors.js — what an ApiError means for the person using the app.
  *
  * Codes come from two places (see api/http.js):
- *   the API (documented in openapi.json): invalid_api_key, unauthorized, invalid_token, token_expired, invalid_credentials,
- *     rate_limited, validation_error, payload_too_large, busy, nesting_timeout, not_implemented, internal_error
+ *   the API (documented in openapi.json): invalid_api_key, unauthorized, invalid_credentials, invalid_token, token_expired,
+ *     token_revoked, plan_required, forbidden, request_timeout, payload_too_large, validation_error, rate_limited,
+ *     quota_exceeded, concurrent_limit, busy, nesting_timeout, auth_unavailable, internal_error, not_implemented
  *   the client transport: unreachable, timeout, aborted, not_configured
  *
  * Messages are ENGLISH SOURCE TEXT: the i18n layer (src/i18n/catalog.js) translates them when they are
